@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>需給曲線シミュレーション</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0f172a; }
+  .slider-thumb::-webkit-slider-thumb { width:18px; height:18px; border-radius:50%; background:#6366f1; cursor:pointer; -webkit-appearance:none; }
+  .slider-thumb::-moz-range-thumb { width:18px; height:18px; border-radius:50%; background:#6366f1; cursor:pointer; border:none; }
+</style>
+</head>
+<body class="min-h-screen text-white p-4">
+<div class="max-w-5xl mx-auto">
+  <h1 class="text-2xl font-bold text-center mb-1 text-indigo-300">需給曲線シミュレーション</h1>
+  <p class="text-center text-slate-400 text-sm mb-4">スライダーを動かして均衡点の変化を確認</p>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <!-- Left: Controls -->
+    <div class="lg:col-span-1 space-y-4">
+      <div class="bg-slate-800 rounded-xl p-4">
+        <h2 class="text-indigo-400 font-semibold mb-3 flex items-center gap-2">
+          <span class="bg-blue-500 w-3 h-3 rounded-sm inline-block"></span>需要シフト要因
+        </h2>
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>所得水準</span><span id="v-income" class="text-blue-300">0</span></label>
+            <input type="range" id="income" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="所得水準スライダー">
+          </div>
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>代替財価格</span><span id="v-sub" class="text-blue-300">0</span></label>
+            <input type="range" id="sub" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="代替財価格スライダー">
+          </div>
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>消費者選好</span><span id="v-pref" class="text-blue-300">0</span></label>
+            <input type="range" id="pref" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="消費者選好スライダー">
+          </div>
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>人口・市場規模</span><span id="v-pop" class="text-blue-300">0</span></label>
+            <input type="range" id="pop" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="人口・市場規模スライダー">
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-800 rounded-xl p-4">
+        <h2 class="text-orange-400 font-semibold mb-3 flex items-center gap-2">
+          <span class="bg-orange-500 w-3 h-3 rounded-sm inline-block"></span>供給シフト要因
+        </h2>
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>生産コスト</span><span id="v-cost" class="text-orange-300">0</span></label>
+            <input type="range" id="cost" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="生産コストスライダー">
+          </div>
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>技術水準</span><span id="v-tech" class="text-orange-300">0</span></label>
+            <input type="range" id="tech" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="技術水準スライダー">
+          </div>
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>供給者数</span><span id="v-sellers" class="text-orange-300">0</span></label>
+            <input type="range" id="sellers" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="供給者数スライダー">
+          </div>
+          <div>
+            <label class="text-xs text-slate-300 flex justify-between"><span>原材料価格</span><span id="v-raw" class="text-orange-300">0</span></label>
+            <input type="range" id="raw" min="-50" max="50" value="0" class="w-full h-2 rounded slider-thumb bg-slate-600 mt-1" aria-label="原材料価格スライダー">
+          </div>
+        </div>
+      </div>
+
+      <button id="reset-btn" class="w-full bg-slate-700 hover:bg-slate-600 py-2 rounded-lg text-sm transition" aria-label="すべてリセット">すべてリセット</button>
+    </div>
+
+    <!-- Right: Chart + Info -->
+    <div class="lg:col-span-2 space-y-4">
+      <div class="bg-slate-800 rounded-xl p-4">
+        <canvas id="chart" width="560" height="420" role="img" aria-label="需給曲線グラフ" class="w-full"></canvas>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-slate-800 rounded-xl p-3 text-center">
+          <div class="text-xs text-slate-400 mb-1">均衡価格</div>
+          <div id="eq-price" class="text-2xl font-bold text-green-400">100</div>
+          <div id="eq-price-change" class="text-xs mt-1 text-slate-400"></div>
+        </div>
+        <div class="bg-slate-800 rounded-xl p-3 text-center">
+          <div class="text-xs text-slate-400 mb-1">均衡数量</div>
+          <div id="eq-qty" class="text-2xl font-bold text-green-400">50</div>
+          <div id="eq-qty-change" class="text-xs mt-1 text-slate-400"></div>
+        </div>
+        <div class="bg-slate-800 rounded-xl p-3 text-center">
+          <div class="text-xs text-slate-400 mb-1">市場状態</div>
+          <div id="market-state" class="text-sm font-bold text-green-400 mt-2">均衡</div>
+        </div>
+      </div>
+
+      <div id="insight" class="bg-slate-700 rounded-xl p-3 text-sm text-slate-300 min-h-[48px]"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const PAD = { l:60, r:20, t:20, b:50 };
+const CW = W - PAD.l - PAD.r, CH = H - PAD.t - PAD.b;
+
+// Base curves: D: P = 200 - 2Q, S: P = 20 + 1.6Q
+// Equilibrium: 200-2Q = 20+1.6Q => 180=3.6Q => Q=50, P=100
+const BASE = { demandIntercept:200, demandSlope:-2, supplyIntercept:20, supplySlope:1.6, eqQ:50, eqP:100 };
+
+let state = { income:0, sub:0, pref:0, pop:0, cost:0, tech:0, sellers:0, raw:0 };
+
+function getParams() {
+  const dShift = (state.income * 0.8) + (state.sub * 0.6) + (state.pref * 0.7) + (state.pop * 0.5);
+  const sShift = -(state.cost * 0.7) - (state.raw * 0.6) + (state.tech * 0.5) + (state.sellers * 0.4);
+  return {
+    dI: BASE.demandIntercept + dShift,
+    dS: BASE.demandSlope,
+    sI: BASE.supplyIntercept - sShift,
+    sS: BASE.supplySlope
+  };
+}
+
+function calcEquilibrium(p) {
+  // dI + dS*Q = sI + sS*Q => Q = (sI - dI) / (dS - sS)
+  const Q = (p.sI - p.dI) / (p.dS - p.sS);
+  const P = p.dI + p.dS * Q;
+  return { Q: Math.max(0, Q), P: Math.max(0, P) };
+}
+
+function toCanvas(q, p, maxQ=120, maxP=280) {
+  const x = PAD.l + (q / maxQ) * CW;
+  const y = PAD.t + CH - (p / maxP) * CH;
+  return { x, y };
+}
+
+function drawGrid(maxQ=120, maxP=280) {
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  for (let q = 0; q <= maxQ; q += 20) {
+    const { x } = toCanvas(q, 0, maxQ, maxP);
+    ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t+CH); ctx.stroke();
+    ctx.fillStyle='#64748b'; ctx.font='11px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(q, x, PAD.t+CH+16);
+  }
+  for (let p = 0; p <= maxP; p += 40) {
+    const { y } = toCanvas(0, p, maxQ, maxP);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l+CW, y); ctx.stroke();
+    ctx.fillStyle='#64748b'; ctx.font='11px sans-serif'; ctx.textAlign='right';
+    ctx.fillText(p, PAD.l-6, y+4);
+  }
+  // Axes labels
+  ctx.fillStyle='#94a3b8'; ctx.font='13px sans-serif';
+  ctx.textAlign='center'; ctx.fillText('数量 Q', PAD.l+CW/2, H-6);
+  ctx.save(); ctx.translate(14, PAD.t+CH/2); ctx.rotate(-Math.PI/2);
+  ctx.fillText('価格 P', 0, 0); ctx.restore();
+}
+
+function drawCurve(p, maxQ=120, maxP=280, color, label) {
+  ctx.strokeStyle = color; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  let first=true;
+  for (let q=0; q<=maxQ; q+=2) {
+    const price = p.intercept + p.slope * q;
+    if (price < 0 || price > maxP) { first=true; continue; }
+    const { x, y } = toCanvas(q, price, maxQ, maxP);
+    if (first) { ctx.moveTo(x,y); first=false; } else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  // Label near right end
+  const q0 = 100;
+  const pr = p.intercept + p.slope * q0;
+  if (pr >= 0 && pr <= maxP) {
+    const { x, y } = toCanvas(q0, pr, maxQ, maxP);
+    ctx.fillStyle=color; ctx.font='bold 12px sans-serif'; ctx.textAlign='left';
+    ctx.fillText(label, x-20, y-8);
+  }
+}
+
+function drawEquilibrium(eq, maxQ=120, maxP=280) {
+  const { x, y } = toCanvas(eq.Q, eq.P, maxQ, maxP);
+  // Dashed lines
+  ctx.setLineDash([4,3]); ctx.strokeStyle='#4ade80'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(x, y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, PAD.t+CH); ctx.lineTo(x, y); ctx.stroke();
+  ctx.setLineDash([]);
+  // Circle
+  ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI*2);
+  ctx.fillStyle='#4ade80'; ctx.fill();
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+  // Label
+  ctx.fillStyle='#4ade80'; ctx.font='bold 12px sans-serif'; ctx.textAlign='left';
+  ctx.fillText(`E(${eq.Q.toFixed(0)}, ${eq.P.toFixed(0)})`, x+10, y-6);
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle='#1e293b'; ctx.fillRect(0,0,W,H);
+  drawGrid();
+  const p = getParams();
+  drawCurve({intercept: p.dI, slope: p.dS}, 120, 280, '#60a5fa', 'D');
+  drawCurve({intercept: p.sI, slope: p.sS}, 120, 280, '#fb923c', 'S');
+  // Base curves (ghost)
+  ctx.globalAlpha=0.25;
+  drawCurve({intercept: BASE.demandIntercept, slope: BASE.demandSlope}, 120, 280, '#60a5fa', '');
+  drawCurve({intercept: BASE.supplyIntercept, slope: BASE.supplySlope}, 120, 280, '#fb923c', '');
+  ctx.globalAlpha=1;
+  const eq = calcEquilibrium(p);
+  drawEquilibrium(eq);
+  updateInfo(eq, p);
+}
+
+function updateInfo(eq, p) {
+  const baseEq = calcEquilibrium({dI:BASE.demandIntercept, dS:BASE.demandSlope, sI:BASE.supplyIntercept, sS:BASE.supplySlope});
+  document.getElementById('eq-price').textContent = eq.P.toFixed(1);
+  document.getElementById('eq-qty').textContent = eq.Q.toFixed(1);
+  const dp = eq.P - baseEq.P, dq = eq.Q - baseEq.Q;
+  document.getElementById('eq-price-change').textContent = dp===0?'変化なし': (dp>0?'▲':'▼')+Math.abs(dp).toFixed(1);
+  document.getElementById('eq-price-change').className = 'text-xs mt-1 ' + (dp>0?'text-red-400':dp<0?'text-blue-400':'text-slate-400');
+  document.getElementById('eq-qty-change').textContent = dq===0?'変化なし': (dq>0?'▲':'▼')+Math.abs(dq).toFixed(1);
+  document.getElementById('eq-qty-change').className = 'text-xs mt-1 ' + (dq>0?'text-red-400':dq<0?'text-blue-400':'text-slate-400');
+
+  const dShift = state.income + state.sub + state.pref + state.pop;
+  const sShift = -state.cost + state.tech + state.sellers - state.raw;
+  let msgs = [];
+  if (state.income>0) msgs.push('所得増→需要曲線右シフト');
+  else if (state.income<0) msgs.push('所得減→需要曲線左シフト');
+  if (state.tech>0) msgs.push('技術向上→供給曲線右シフト');
+  if (state.cost>0) msgs.push('コスト増→供給曲線左シフト');
+  if (state.raw>0) msgs.push('原材料高→供給減少');
+  if (state.sub>0) msgs.push('代替財高騰→本財需要増');
+  document.getElementById('insight').textContent = msgs.length ? msgs.join(' / ') : '均衡点: P=100, Q=50（ベースライン）';
+  document.getElementById('market-state').textContent = Math.abs(dp)<5 && Math.abs(dq)<5 ? '均衡' : dp>0?'価格上昇均衡':'価格下落均衡';
+}
+
+const ids = ['income','sub','pref','pop','cost','tech','sellers','raw'];
+ids.forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    state[id] = +el.value;
+    document.getElementById('v-'+id).textContent = el.value > 0 ? '+'+el.value : el.value;
+    render();
+  });
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  ids.forEach(id => {
+    state[id] = 0;
+    document.getElementById(id).value = 0;
+    document.getElementById('v-'+id).textContent = '0';
+  });
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
